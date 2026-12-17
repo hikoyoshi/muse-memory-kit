@@ -26,13 +26,13 @@ A self-contained kit that lets an AI assistant (such as Muse) keep its long-term
 
 ```text
 請依這個專案的說明，自己安裝「記憶整理與自動備份」：
-https://github.com/hikoyoshi/muse-memory-kit/blob/v1.1.0/INSTALL_FOR_MUSE.md
+https://github.com/hikoyoshi/muse-memory-kit/blob/v1.2.0/INSTALL_FOR_MUSE.md
 請照文件一步一步做，每一步回報給我。安裝前先給我看你打算寫入哪些檔案；
 在我確認之前，不要建立排程、不要碰雲端硬碟。刪除與花錢要先問我。
 ```
 
 Muse 會下載專案、驗證檔案完整性、安裝、再用對話問你要預設還是自訂。整個過程你只需要：
-1. 先在雲端硬碟建好備份資料夾（名稱前後不要有空白）並授權連接器；
+1. 授權雲端連接器。備份資料夾**可以不用先建**：找不到時，Muse 會在你最後確認之後建立一個（名稱前後不要有空白）；
 2. 回答 Muse 的問題（也可以全部回「預設」）；
 3. 若平台跳出核准卡，確認（若有「一律允許」選項，選了之後凌晨自動備份才不會卡住）。
 
@@ -41,13 +41,13 @@ Muse 會下載專案、驗證檔案完整性、安裝、再用對話問你要預
 需求：Python 3.8 以上、助理的家目錄可寫入。
 
 ```bash
-git clone --branch v1.1.0 https://github.com/hikoyoshi/muse-memory-kit.git
+git clone --branch v1.2.0 https://github.com/hikoyoshi/muse-memory-kit.git
 cd muse-memory-kit
 python3 install.py            # 預演：驗證下載完整性，列出會寫入的檔案
 python3 install.py --apply    # 安裝到 ~/workspace/tools/memory_kit/ 與技能資料夾
 ```
 
-沒有 `git` 時，下載 [v1.1.0 壓縮檔](https://github.com/hikoyoshi/muse-memory-kit/archive/refs/tags/v1.1.0.zip)，解壓後在資料夾內執行同樣的指令。
+沒有 `git` 時，下載 [v1.2.0 壓縮檔](https://github.com/hikoyoshi/muse-memory-kit/archive/refs/tags/v1.2.0.zip)，解壓後在資料夾內執行同樣的指令。
 
 `install.py` 會：驗證每個檔案的 SHA-256（對照 `KIT_MANIFEST.sha256`，不符就拒絕）；只新增檔案，**不刪除、不碰你的記憶／設定／備份**；目的地已有不同內容的檔案時什麼都不寫，除非加 `--force`（舊檔保留成 `.prev`）；安裝後重新核對雜湊。
 
@@ -57,7 +57,7 @@ python3 install.py --apply    # 安裝到 ~/workspace/tools/memory_kit/ 與技�
 
 1. **環境檢查**（唯讀）：Python、家目錄、剩餘空間、記憶檔、預估備份大小。
 2. **選模式**：預設（上面的參數），或自訂。
-3. **自訂時依序問**：名字、時區、要不要存雲端 → 檢查雲端連接器是否已連上 → 備份資料夾（預設 `<名字>_backup`，要不要自訂）→ 備份頻率（每天／每 N 天／每週）→ 時間 → 本機與雲端各保留幾份 → 舊雲端備份可否移到垃圾桶 → 每週巡檢時間。
+3. **自訂時依序問**：名字、時區、要不要存雲端 → 檢查雲端連接器是否已連上 → 備份資料夾（預設 `<名字>_backup`，要不要自訂；找不到時是否由 Muse 建立，預設：是）→ 備份頻率（每天／每 N 天／每週）→ 時間 → 本機與雲端各保留幾份 → 舊雲端備份可否移到垃圾桶 → 每週巡檢時間。
 4. **總確認**：條列所有設定，你說確認才套用。
 5. **套用**：產生設定檔與排程文字 → 建立每日備份與每週巡檢排程 → 手動測一次 → 回報哪些已驗證、哪些還沒。
 
@@ -83,6 +83,7 @@ python3 ~/workspace/tools/memory_kit/scripts/restore_backup.py compare <備份�
 
 - 雲端上傳與垃圾桶清理是助理用**它自己的連接器**完成的，腳本無法替你做，也無法替你驗證連接器的回傳。
 - 檔名含 `:` 或 `\` 的檔案會被跳過（記在 `SKIPPED.txt`）；內容疑似金鑰的檔案也會被跳過，需要人工判斷。
+- 資料夾自動重建：排程執行時若確定找不到備份資料夾（用 id 與名稱各查一次，兩次都「成功回傳 0 筆」），Muse 會建立一個新的並在回報最上面通知你；舊資料夾裡原有的備份不會被搬動。查詢出錯、逾時、有兩個以上同名資料夾時一律停止，不建立。可在第一次使用時關閉（`create_folder_if_missing: false`）。
 - 沒有外部監看：靠助理在對話回報，以及每週巡檢檢查備份紀錄是否過期；重要資料請偶爾親自看一眼雲端資料夾。
 - `SKILL.md` 是否符合你的平台對「自訂技能」的格式要求，需要助理在安裝時確認；不符合就依平台格式調整內容（流程與規則不變）。
 - 第一次對話與排程是寫給助理執行的指示，實際行為取決於助理是否照做。

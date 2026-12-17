@@ -42,6 +42,10 @@ MUTATIONS = [
     ("scripts/first_run_check.py", '"backup_time": "00:00", "keep_local": 3', '"backup_time": "01:00", "keep_local": 3', "default time differs from reference"),
     ("scripts/first_run_check.py", '"keep_remote": 3, "approve_trash": True', '"keep_remote": 5, "approve_trash": True', "default keep differs from reference"),
     ("scripts/first_run_check.py", 'if left:', 'if False:', "ignore unresolved placeholders"),
+    ("scripts/first_run_check.py", '    if not v["create_folder_if_missing"]:', '    if False:', "always allow folder creation"),
+    ("scripts/first_run_check.py", '"folder_id": "", "create_folder_if_missing": True,', '"folder_id": "", "create_folder_if_missing": False,', "default no longer creates the folder"),
+    ("scripts/first_run_check.py", '"兩次查詢都必須是「成功回傳 0 筆」才算找不到', '"兩次查詢有一次是 0 筆就算找不到', "creation on a single empty result"),
+    ("scripts/first_run_check.py", 'if not isinstance(v["create_folder_if_missing"], bool):', 'if False:', "accept non-boolean create flag"),
 ]
 
 

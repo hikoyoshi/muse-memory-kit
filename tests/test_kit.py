@@ -535,6 +535,37 @@ class TestFirstRun(Base):
         self.assertIn("unresolved placeholders", o["invalid"]); self.assertIn("SOME_NEW_THING", o["invalid"])
         self.assertFalse(os.path.exists(self.p("workspace", "memory_kit")))
 
+    def test_missing_folder_is_created_by_default_with_safeguards(self):
+        d = run("first_run_check.py", "defaults", "--name", "luna", home=self.home)
+        self.assertTrue(d["create_folder_if_missing"])
+        plan = self.render(self.answers())
+        self.assertIn("找不到資料夾時：自動建立一個", plan["cloud"])
+        self.render(self.answers(), "--apply")
+        daily = r(self.p("workspace", "memory_kit", "rendered", "daily_backup_prompt.txt"))
+        for must in ("cloud_folder_id.txt", "成功回傳 0 筆", "查詢本身出錯", "只建一個", "剛好 1 個", "原資料夾不見，已重建", "有兩個以上同名資料夾：停止並回報", "不改名資料夾"):
+            self.assertIn(must, daily)
+        self.assertNotIn("不要自己建立或選一個。先看", daily)
+
+    def test_create_folder_can_be_switched_off(self):
+        self.render(self.answers(create_folder_if_missing=False), "--apply")
+        daily = r(self.p("workspace", "memory_kit", "rendered", "daily_backup_prompt.txt"))
+        self.assertIn("找不到、或有兩個以上同名資料夾：停止並回報，不要自己建立或選一個。", daily)
+        self.assertIn("不建立或改名資料夾", daily)
+        self.assertNotIn("cloud_folder_id.txt", daily)
+        self.assertIn("找不到資料夾時：停止並回報", self.render(self.answers(create_folder_if_missing=False))["cloud"])
+
+    def test_create_folder_flag_must_be_boolean_and_is_optional(self):
+        o = self.render(self.answers(create_folder_if_missing="yes"), expect=2)
+        self.assertIn("create_folder_if_missing", o["invalid"])
+        a = json.loads(r(self.answers()))
+        del a["create_folder_if_missing"]
+        w(self.p("answers_input.json"), json.dumps(a))
+        self.assertIn("自動建立一個", self.render(self.p("answers_input.json"))["cloud"])      # absent = default on
+
+    def test_local_only_ignores_the_folder_flag(self):
+        self.render(self.answers(cloud_enabled=False, folder_id="", folder_name=""), "--apply")
+        self.assertNotIn("cloud_folder_id", r(self.p("workspace", "memory_kit", "rendered", "daily_backup_prompt.txt")))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

@@ -14,6 +14,7 @@ Answers (JSON). Required: assistant_name, utc_offset_hours, timezone_name, cloud
   cloud_enabled=true also needs: provider, folder_name, folder_id (filled in after the assistant found exactly one folder with that exact name), keep_remote.
   backup_frequency: "daily" | "every_n_days" (+ every_n_days: 2..30) | "weekly" (+ backup_weekday: 1=Mon..7=Sun)
   review_weekday (1..7), review_time "HH:MM" are optional (default Sunday 21:00).
+  create_folder_if_missing (default true): if no folder with that exact name exists, the assistant creates ONE (after the final confirmation) instead of stopping.
   approve_trash: true/false — whether the assistant may move cloud copies beyond keep_remote to the trash (recoverable). Must be answered explicitly.
 """
 import argparse, glob, json, os, re, shutil, sys
@@ -23,7 +24,8 @@ import kit_common as kc
 
 WEEKDAYS = {1: "一", 2: "二", 3: "三", 4: "四", 5: "五", 6: "六", 7: "日"}
 REQUIRED = ["assistant_name", "utc_offset_hours", "timezone_name", "cloud_enabled", "backup_frequency", "backup_time", "keep_local", "approve_trash"]
-OPTIONAL = ["provider", "folder_name", "folder_id", "keep_remote", "every_n_days", "backup_weekday", "review_weekday", "review_time", "mode"]
+OPTIONAL = ["provider", "folder_name", "folder_id", "keep_remote", "every_n_days", "backup_weekday", "review_weekday", "review_time", "mode",
+            "create_folder_if_missing"]
 RE_TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
@@ -35,7 +37,7 @@ def default_answers(name="muse"):
     """The parameters the author's own assistant has been running with (daily 00:00 Asia/Taipei, keep 3 locally and in Google Drive)."""
     return {
         "mode": "default", "assistant_name": name, "utc_offset_hours": 8, "timezone_name": "Asia/Taipei",
-        "cloud_enabled": True, "provider": "Google Drive", "folder_name": f"{name}_backup", "folder_id": "",
+        "cloud_enabled": True, "provider": "Google Drive", "folder_name": f"{name}_backup", "folder_id": "", "create_folder_if_missing": True,
         "backup_frequency": "daily", "backup_time": "00:00", "keep_local": 3, "keep_remote": 3, "approve_trash": True,
         "review_weekday": 7, "review_time": "21:00",
     }
@@ -85,6 +87,9 @@ def validate(a):
         if not isinstance(fn, str) or not fn or fn != fn.strip() or "/" in fn or "\\" in fn:
             raise Invalid("folder_name must be non-empty, without leading/trailing spaces and without slashes "
                           "(a trailing space once made an exact-name search find nothing)")
+        v["create_folder_if_missing"] = v.get("create_folder_if_missing", True)
+        if not isinstance(v["create_folder_if_missing"], bool):
+            raise Invalid("create_folder_if_missing must be true or false")
         fid = v.get("folder_id")
         if not isinstance(fid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,}", fid):
             raise Invalid("folder_id is required when cloud_enabled: first confirm that exactly ONE folder with that exact name exists, then record its id")
@@ -121,6 +126,21 @@ def cleanup_block(v):
             "你不要移動或刪除任何東西。" % k)
 
 
+def folder_missing_block(v):
+    name = v["folder_name"]
+    if not v["create_folder_if_missing"]:
+        return "找不到、或有兩個以上同名資料夾：停止並回報，不要自己建立或選一個。"
+    return ("若 ~/workspace/memory_kit/cloud_folder_id.txt 存在，優先用裡面的 id。先用 id 查，再用名稱查。"
+            "兩次查詢都必須是「成功回傳 0 筆」才算找不到（查詢本身出錯、逾時、沒權限都不算找不到，那種情況停止並回報原文）。"
+            "確定找不到時：建立一個名稱完全等於 " + name + " 的資料夾（只建一個，建完再用名稱查一次，必須剛好 1 個），"
+            "把新 id 寫進 ~/workspace/memory_kit/cloud_folder_id.txt，並在回報最上面標明「原資料夾不見，已重建，新 id …」。"
+            "有兩個以上同名資料夾：停止並回報，不要建立或選一個。")
+
+
+def folder_rule(v):
+    return "不改名資料夾（只有在上述「確定找不到」時才可以建立一個）" if v["create_folder_if_missing"] else "不建立或改名資料夾"
+
+
 def render_text(template, mapping):
     out = re.sub(r"\{([A-Z_]+)\}", lambda m: str(mapping[m.group(1)]) if m.group(1) in mapping else m.group(0), template)
     left = re.findall(r"\{[A-Z_]+\}", out)
@@ -135,7 +155,7 @@ def build(v, templates_dir):
                "REVIEW_SCHEDULE_TEXT": f"每週{WEEKDAYS[v['review_weekday']]} {v['review_time']} {v['timezone_name']}"}
     if v["cloud_enabled"]:
         mapping.update({"CLOUD_FOLDER_NAME": v["folder_name"], "CLOUD_FOLDER_ID": v["folder_id"], "CLEANUP_BLOCK": cleanup_block(v), "KEEP": v["keep_remote"],
-                        "PROVIDER": v["provider"]})
+                        "PROVIDER": v["provider"], "FOLDER_MISSING_BLOCK": folder_missing_block(v), "FOLDER_RULE": folder_rule(v)})
     tpl_daily = "cron_daily_backup.md" if v["cloud_enabled"] else "cron_daily_backup_local_only.md"
     daily = render_text(open(os.path.join(templates_dir, tpl_daily), encoding="utf-8").read(), mapping)
     weekly = render_text(open(os.path.join(templates_dir, "cron_weekly_review.md"), encoding="utf-8").read(), mapping)
@@ -203,7 +223,8 @@ def cmd_render(a):
     plan = {"mode": "apply" if a.apply else "dry-run", "backup_schedule": schedule_text(v),
             "review_schedule": f"每週{WEEKDAYS[v['review_weekday']]} {v['review_time']} {v['timezone_name']}",
             "cloud": (f"{v['provider']} / 資料夾 {v['folder_name']} (id {v['folder_id']}) / 保留 {v['keep_remote']} 份 / 垃圾桶清理："
-                      f"{'已核准' if v['approve_trash'] else '未核准（只提醒）'}") if v["cloud_enabled"] else "不上傳雲端（只留本機）",
+                      f"{'已核准' if v['approve_trash'] else '未核准（只提醒）'} / 找不到資料夾時："
+                      f"{'自動建立一個' if v['create_folder_if_missing'] else '停止並回報'}") if v["cloud_enabled"] else "不上傳雲端（只留本機）",
             "keep_local": v["keep_local"], "backup_stale_hours": stale_hours(v),
             "files": [os.path.relpath(os.path.join(kitdir, k), home).replace(os.sep, "/") for k in targets]}
     existing = [k for k in targets if os.path.exists(os.path.join(kitdir, k))]

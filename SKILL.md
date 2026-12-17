@@ -1,7 +1,7 @@
 ---
 name: memory-and-backup
 description: "Use when the assistant must keep its long-term memory small, organised and backed up on its own. Audits memory size, archives old entries without deleting, builds a verified backup, uploads it to cloud storage, restores it."
-version: 1.1.0
+version: 1.2.0
 ---
 
 # 長期記憶整理與自動備份（不需要任何外部主機）
@@ -52,7 +52,7 @@ version: 1.1.0
 排程文字由第一次使用對話產生在 `~/workspace/memory_kit/rendered/daily_backup_prompt.txt`（模板：`templates/cron_daily_backup.md`，只備份本機的版本是 `cron_daily_backup_local_only.md`），**逐字使用**。重點：
 1. 匯出排程清單到 `~/workspace/backup_staging/SCHEDULES.md`（指令全文中若有密碼／token 改成「[已省略]」）。
 2. `make_backup.py`；失敗就貼錯誤原文，不重試。
-3. 上傳到雲端資料夾（名稱必須**完全相等**，找不到或有多個就停止，不要自己建立）。先查有沒有同名檔，有就停止；上傳後比對大小與 md5。
+3. 上傳到雲端資料夾（名稱必須**完全相等**）。找不到時：預設會**建立一個**（先用 id 再用名稱查，兩次都「成功回傳 0 筆」才算找不到；查詢出錯不算；建完再查一次必須剛好 1 個；在回報最上面標明已重建）；有兩個以上同名就停止，不要建立或選一個。使用者可以在第一次使用時關閉自動建立（`create_folder_if_missing: false`），關閉後找不到就停止並回報。先查有沒有同名檔，有就停止；上傳後比對大小與 md5。
 4. 只有上傳驗證成功後，才清理雲端舊備份：只處理檔名符合 `^<名稱>-backup-\d{8}-\d{4}\.tar\.gz$` 的檔案，保留最新 3 份，其餘**移到垃圾桶**（前提：使用者已核准）。
 5. 在 `~/workspace/backup_log.md` 補記雲端結果；對話簡短回報；失敗貼原文。
 
