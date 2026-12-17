@@ -89,7 +89,7 @@ python3 ~/workspace/tools/memory_kit/scripts/restore_backup.py compare <備份�
 
 ## 驗證狀態
 
-- 單元／整合測試與變異測試見 `tests/`；GitHub Actions 會在 Linux 與 Windows 上跑測試。
+- 單元／整合測試與變異測試見 `tests/`；GitHub Actions 會跑測試：Linux（Python 3.10、3.12）與 Windows（Python 3.8、3.12）。需要 Python 3.8 以上；3.8 只在 Windows 上驗證過。
 - 變異測試（`tests/mutate_kit.py`）會逐一破壞安全規則，確認測試抓得到；其中「數字詞元檢查」是建構上冗餘的防禦，無法被測試單獨抓到，已在腳本中標註。
 - 尚未涵蓋：真實平台上的雲端連接器與排程行為（請在第一次使用時照第一次測試步驟確認）。
 
